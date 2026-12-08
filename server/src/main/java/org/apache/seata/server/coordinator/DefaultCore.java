@@ -257,7 +257,6 @@ public class DefaultCore implements Core {
                     MetricsPublisher.postSessionDoneEvent(globalSession, GlobalStatus.Committed, false, false);
                 } else {
                     globalSession.changeGlobalStatus(GlobalStatus.Committing);
-                    ActaOutcomes.publish(globalSession, "COMMITTED");
                     shouldCommitNow = true;
                 }
                 // clean session after changing status successfully.
@@ -268,6 +267,7 @@ public class DefaultCore implements Core {
 
         if (shouldCommit) {
             boolean success = doGlobalCommit(globalSession, false);
+            ActaOutcomes.publish(globalSession, "COMMITTED");
             // If successful and all remaining branches can be committed asynchronously, do async commit.
             if (success && globalSession.hasBranch() && globalSession.canBeCommittedAsync()) {
                 globalSession.asyncCommit();
