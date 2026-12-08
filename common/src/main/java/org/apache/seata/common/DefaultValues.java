@@ -642,4 +642,5 @@ public interface DefaultValues {
     int DEFAULT_SONATA_SSI_HELPER_BATCH_SIZE = 50;
 
     boolean DEFAULT_ACTA_ENABLED = false;
+    boolean DEFAULT_ACTA_LATENCY_TRACE = false;
 }

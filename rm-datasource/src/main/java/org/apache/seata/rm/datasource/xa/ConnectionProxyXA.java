@@ -522,7 +522,13 @@ public class ConnectionProxyXA extends AbstractConnectionProxyXA implements Hold
                         SQLSTATE_XA_NOT_END);
             }
             if (((DataSourceProxyXA) resource).sonataShimEnabled) {
-                sonataPrePrepare();
+                if (DataSourceProxyXA.SHOULD_TRACE_ACTA_LATENCY) {
+                    long startInNs = System.nanoTime();
+                    sonataPrePrepare();
+                    RootContext.addActaAppCcInNs(System.nanoTime() - startInNs);
+                } else {
+                    sonataPrePrepare();
+                }
             }
 
             long now = System.currentTimeMillis();

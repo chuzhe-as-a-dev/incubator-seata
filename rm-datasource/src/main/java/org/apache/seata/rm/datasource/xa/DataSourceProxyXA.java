@@ -42,6 +42,7 @@ import java.util.concurrent.ConcurrentSkipListSet;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.apache.seata.common.ConfigurationKeys.ACTA_ENABLED;
+import static org.apache.seata.common.ConfigurationKeys.ACTA_LATENCY_TRACE;
 import static org.apache.seata.common.ConfigurationKeys.SONATA_ENABLE_GLOBAL_SERIALIZABILITY;
 
 /**
@@ -58,6 +59,9 @@ public class DataSourceProxyXA extends AbstractDataSourceProxyXA {
 
     static final boolean SHOULD_ENABLE_ACTA =
             ConfigurationFactory.getInstance().getBoolean(ACTA_ENABLED, DefaultValues.DEFAULT_ACTA_ENABLED);
+
+    static final boolean SHOULD_TRACE_ACTA_LATENCY = ConfigurationFactory.getInstance()
+            .getBoolean(ACTA_LATENCY_TRACE, DefaultValues.DEFAULT_ACTA_LATENCY_TRACE);
 
     protected final boolean sonataS2plShimEnabled;
     protected final boolean sonataSsiShimEnabled;

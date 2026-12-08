@@ -1293,4 +1293,5 @@ public interface ConfigurationKeys {
     String ACTA_PREFIX = "acta.";
     String ACTA_ENABLED = ACTA_PREFIX + "enabled";
     String ACTA_REDIS = ACTA_PREFIX + "redis";
+    String ACTA_LATENCY_TRACE = ACTA_PREFIX + "latencyTrace";
 }

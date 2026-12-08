@@ -99,6 +99,8 @@ public class RootContext {
 
     public static final String KEY_ACTA_SETTLED = "TX_ACTA_SETTLED";
 
+    public static final String KEY_ACTA_APP_CC_NS = "TX_ACTA_APP_CC_NS";
+
     public static void setDefaultBranchType(BranchType defaultBranchType) {
         if (defaultBranchType != AT && defaultBranchType != XA) {
             throw new IllegalArgumentException("The default branch type must be " + AT + " or " + XA + "."
@@ -345,5 +347,22 @@ public class RootContext {
 
     public static void unbindActaSettled() {
         CONTEXT_HOLDER.remove(KEY_ACTA_SETTLED);
+    }
+
+    // Time the ACTA activation spent in application-level concurrency control, bound only to trace its latency
+    public static void bindActaAppCcInNs(long totalInNs) {
+        CONTEXT_HOLDER.put(KEY_ACTA_APP_CC_NS, totalInNs);
+    }
+
+    public static void addActaAppCcInNs(long durationInNs) {
+        bindActaAppCcInNs(getActaAppCcInNs() + durationInNs);
+    }
+
+    public static long getActaAppCcInNs() {
+        return (Long) CONTEXT_HOLDER.get(KEY_ACTA_APP_CC_NS);
+    }
+
+    public static void unbindActaAppCcInNs() {
+        CONTEXT_HOLDER.remove(KEY_ACTA_APP_CC_NS);
     }
 }
