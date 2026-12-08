@@ -34,6 +34,10 @@ import javax.sql.DataSource;
 import javax.sql.XAConnection;
 import java.sql.*;
 import java.util.AbstractMap;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
@@ -179,18 +183,37 @@ public class DataSourceProxyXA extends AbstractDataSourceProxyXA {
         return connectionProxyXA;
     }
 
-    // Should be auto-executed when the datasource is closed. Now for simplicity we let the application manually
-    // release the pending helpers.
-    public void releaseAllHelpers() throws SQLException {
+    // Reclaims unused helper slots and rolls back any helper with no active branches left
+    public void releaseUnusedHelpers() throws SQLException {
         if (!sonataSsiShimEnabled) {
             throw new RuntimeException("Sonata SSI helper transactions are not allowed for the datasource");
         }
 
-        try (Connection conn = dataSource.getConnection()) {
-            for (int helperTxnId : HELPER_ID_REF_COUNT.keySet()) {
-                try (Statement stmt = conn.createStatement()) {
-                    stmt.executeUpdate("rollback prepared '" + helperTxnId + "'");
-                }
+        Map<Integer, Integer> unusedSlots = new HashMap<>();
+        synchronized (RESERVED_DUMMY_KEYS_AND_HELPER_IDS) {
+            AbstractMap.SimpleEntry<Integer, Integer> reserved;
+            while ((reserved = RESERVED_DUMMY_KEYS_AND_HELPER_IDS.poll()) != null) {
+                ACTIVE_DUMMY_KEYS.remove(reserved.getKey());
+                unusedSlots.merge(reserved.getValue(), 1, Integer::sum);
+            }
+        }
+
+        List<Integer> finishedHelpers = new ArrayList<>();
+        for (Map.Entry<Integer, Integer> entry : unusedSlots.entrySet()) {
+            int helperId = entry.getKey();
+            if (HELPER_ID_REF_COUNT.get(helperId).addAndGet(-entry.getValue()) == 0) {
+                HELPER_ID_REF_COUNT.remove(helperId);
+                finishedHelpers.add(helperId);
+            }
+        }
+        if (finishedHelpers.isEmpty()) {
+            return;
+        }
+
+        try (Connection conn = dataSource.getConnection();
+                Statement stmt = conn.createStatement()) {
+            for (int helperId : finishedHelpers) {
+                stmt.executeUpdate("rollback prepared '" + helperId + "'");
             }
         }
     }
