@@ -165,7 +165,13 @@ public class ResourceManagerXA extends AbstractDataSourceCacheResourceManager {
         return finishXaBranch(committed, (AbstractDataSourceProxyXA) resource, XAXidBuilder.build(xid, branchId));
     }
 
+    // Phase 2 needs no retry: a rollback aborts an unprepared branch, and an unknown branch no longer exists
     private BranchStatus finishXaBranch(boolean committed, AbstractDataSourceProxyXA resource, XAXid xaBranchXid) {
+        if (!committed
+                && resource instanceof DataSourceProxyXA
+                && ((DataSourceProxyXA) resource).abortUnpreparedBranch(xaBranchXid)) {
+            return BranchStatus.PhaseTwo_Rollbacked;
+        }
         try (ConnectionProxyXA connectionProxyXA = resource.getConnectionForXAFinish(xaBranchXid)) {
             if (committed) {
                 connectionProxyXA.xaCommit(xaBranchXid.getGlobalXid(), xaBranchXid.getBranchId(), null);
@@ -180,11 +186,7 @@ public class ResourceManagerXA extends AbstractDataSourceCacheResourceManager {
             if (sqle instanceof XAException) {
                 try {
                     if (((XAException) sqle).errorCode == XAException.XAER_NOTA) {
-                        if (committed) {
-                            return BranchStatus.PhaseTwo_CommitFailed_XAER_NOTA_Retryable;
-                        } else {
-                            return BranchStatus.PhaseTwo_RollbackFailed_XAER_NOTA_Retryable;
-                        }
+                        return committed ? BranchStatus.PhaseTwo_Committed : BranchStatus.PhaseTwo_Rollbacked;
                     } else if (((XAException) sqle).errorCode == XAException.XA_RETRY) {
                         if (committed) {
                             return BranchStatus.PhaseTwo_CommitFailed_Retryable;
@@ -235,15 +237,8 @@ public class ResourceManagerXA extends AbstractDataSourceCacheResourceManager {
                 throw new ShouldNeverHappenException("ACTA input " + inputId + " committed without a prepared attempt");
             }
             status = finished;
-        } else if (!committed && ((DataSourceProxyXA) resource).abortUnpreparedActaAttempt(tid)) {
-            status = finished;
         } else {
             status = finishXaBranch(committed, resource, tid);
-            // An unknown tid has been finished, since it is no longer an unprepared attempt
-            if (status == BranchStatus.PhaseTwo_CommitFailed_XAER_NOTA_Retryable
-                    || status == BranchStatus.PhaseTwo_RollbackFailed_XAER_NOTA_Retryable) {
-                status = finished;
-            }
         }
         if (status == finished) {
             try {

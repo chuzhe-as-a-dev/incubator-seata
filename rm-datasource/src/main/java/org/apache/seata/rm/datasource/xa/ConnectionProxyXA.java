@@ -81,7 +81,7 @@ public class ConnectionProxyXA extends AbstractConnectionProxyXA implements Hold
 
     private volatile long actaInputId;
 
-    private volatile boolean actaAbortedBeforePrepare = false;
+    private volatile boolean abortedBeforePrepare = false;
 
     private volatile XAXid xaBranchXid;
 
@@ -350,9 +350,7 @@ public class ConnectionProxyXA extends AbstractConnectionProxyXA implements Hold
             this.xaBranchXid = XAXidBuilder.build(
                     xid,
                     DataSourceProxyXA.SHOULD_ENABLE_ACTA ? ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE) : branchId);
-            if (DataSourceProxyXA.SHOULD_ENABLE_ACTA) {
-                ((DataSourceProxyXA) resource).UNPREPARED_ACTA_ATTEMPTS.put(xaBranchXid, this);
-            }
+            ((DataSourceProxyXA) resource).UNPREPARED_BRANCHES.put(xaBranchXid, this);
             // Keep the Connection if necessary
             keepIfNecessary();
             try {
@@ -475,10 +473,10 @@ public class ConnectionProxyXA extends AbstractConnectionProxyXA implements Hold
     }
 
     private void cleanXABranchContext() {
-        if (DataSourceProxyXA.SHOULD_ENABLE_ACTA && xaBranchXid != null) {
-            ((DataSourceProxyXA) resource).UNPREPARED_ACTA_ATTEMPTS.remove(xaBranchXid, this);
+        if (xaBranchXid != null) {
+            ((DataSourceProxyXA) resource).UNPREPARED_BRANCHES.remove(xaBranchXid, this);
         }
-        actaAbortedBeforePrepare = false;
+        abortedBeforePrepare = false;
         xaEnded = false;
         branchRegisterTime = null;
         prepareTime = null;
@@ -514,7 +512,7 @@ public class ConnectionProxyXA extends AbstractConnectionProxyXA implements Hold
 
     private void endAndPrepare() throws SQLException {
         try {
-            if (actaAbortedBeforePrepare) {
+            if (abortedBeforePrepare) {
                 String xaBranchXid = this.xaBranchXid.toString();
                 rollback();
                 throw new SQLException(
@@ -535,12 +533,8 @@ public class ConnectionProxyXA extends AbstractConnectionProxyXA implements Hold
             try {
                 end(XAResource.TMSUCCESS);
                 checkTimeout(now);
-            } catch (BranchAlreadyTerminatedException terminated) {
-                // TM may decide to roll back after RM ended the branch but before RM prepared it. Preparing the
-                // branch gives the TC's rollback retry a stable XA branch to finish.
-                LOGGER.warn(terminated.getMessage());
             } catch (SQLException sqle) {
-                // Rollback immediately before the XA Branch Context is deleted.
+                // Rollback immediately before the XA Branch Context is deleted, also when the TC found it unknown
                 String xaBranchXid = this.xaBranchXid.toString();
                 rollback();
                 throw new SQLException(
@@ -735,13 +729,13 @@ public class ConnectionProxyXA extends AbstractConnectionProxyXA implements Hold
         }
     }
 
-    // A TC rollback of an unprepared attempt: it then fails its prepare and votes no, as XA cannot finish it from here
+    // A TC rollback of an unprepared branch: it then fails its prepare and votes no, as XA cannot finish it from here
     boolean abortBeforePrepare(XAXid tid) {
         try (ResourceLock ignored = resourceLock.obtain()) {
-            if (!xaActive || xaBranchXid == null || !tid.equals(xaBranchXid)) {
+            if (!tid.equals(xaBranchXid)) {
                 return false;
             }
-            actaAbortedBeforePrepare = true;
+            abortedBeforePrepare = true;
             return true;
         }
     }

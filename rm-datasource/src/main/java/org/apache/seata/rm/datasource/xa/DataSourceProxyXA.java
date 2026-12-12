@@ -81,8 +81,8 @@ public class DataSourceProxyXA extends AbstractDataSourceProxyXA {
             RESERVED_DUMMY_KEYS_AND_HELPER_IDS = new ConcurrentLinkedQueue<>();
     protected final ConcurrentMap<XAXid, Integer> XID_TO_HELPER_ID = new ConcurrentHashMap<>();
 
-    // ACTA attempts by tid, from XA start until they prepare or roll back
-    final ConcurrentMap<XAXid, ConnectionProxyXA> UNPREPARED_ACTA_ATTEMPTS = new ConcurrentHashMap<>();
+    // Branches by their XA xid, an ACTA attempt's tid, from XA start until they prepare or roll back
+    final ConcurrentMap<XAXid, ConnectionProxyXA> UNPREPARED_BRANCHES = new ConcurrentHashMap<>();
 
     // The application's Inbox of this resource's branches, set before any ACTA branch runs
     private volatile ActaInbox actaInbox;
@@ -237,8 +237,8 @@ public class DataSourceProxyXA extends AbstractDataSourceProxyXA {
         return actaInbox;
     }
 
-    boolean abortUnpreparedActaAttempt(XAXid tid) {
-        ConnectionProxyXA attempt = UNPREPARED_ACTA_ATTEMPTS.get(tid);
-        return attempt != null && attempt.abortBeforePrepare(tid);
+    boolean abortUnpreparedBranch(XAXid xaXid) {
+        ConnectionProxyXA branch = UNPREPARED_BRANCHES.get(xaXid);
+        return branch != null && branch.abortBeforePrepare(xaXid);
     }
 }
