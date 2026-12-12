@@ -33,6 +33,7 @@ import org.slf4j.LoggerFactory;
 import javax.transaction.xa.XAException;
 import java.sql.SQLException;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -63,6 +64,9 @@ public class ResourceManagerXA extends AbstractDataSourceCacheResourceManager {
     private static final int ACTA_PHASE2_ABORTING = 1;
     private static final int ACTA_PHASE2_COMMITTED = 2;
     static final int ACTA_PHASE2_ABORTED = 3;
+
+    // Phase 2 waits until the application opens it, once it has recovered what its earlier incarnations left
+    private static final CountDownLatch PHASE2_GATE = new CountDownLatch(1);
 
     @Override
     public void init() {
@@ -123,6 +127,10 @@ public class ResourceManagerXA extends AbstractDataSourceCacheResourceManager {
         }
     }
 
+    public static void openPhase2Gate() {
+        PHASE2_GATE.countDown();
+    }
+
     @Override
     public BranchType getBranchType() {
         return BranchType.XA;
@@ -150,6 +158,14 @@ public class ResourceManagerXA extends AbstractDataSourceCacheResourceManager {
             String resourceId,
             String applicationData)
             throws TransactionException {
+        try {
+            PHASE2_GATE.await();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return committed
+                    ? BranchStatus.PhaseTwo_CommitFailed_Retryable
+                    : BranchStatus.PhaseTwo_RollbackFailed_Retryable;
+        }
         Resource resource = dataSourceCache.get(resourceId);
         if (!(resource instanceof AbstractDataSourceProxyXA)) {
             LOGGER.error("Unknown Resource for XA resource " + resourceId + " " + resource);
