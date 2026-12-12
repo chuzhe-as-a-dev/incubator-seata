@@ -152,6 +152,8 @@ public class SessionHelper {
             if (!globalSession.getStatus().equals(GlobalStatus.Committed)) {
                 // TODO: If the globalSession status in the database is Committed, don't set status again
                 globalSession.changeGlobalStatus(GlobalStatus.Committed);
+                // Once every branch has committed, whether in the commit request or in a retry
+                ActaOutcomes.publish(globalSession, "COMMITTED");
             }
             globalSession.end();
             if (!DELAY_HANDLE_SESSION) {
@@ -161,6 +163,7 @@ public class SessionHelper {
                     globalSession, IdConstants.STATUS_VALUE_AFTER_COMMITTED_KEY, true, beginTime, retryBranch);
         } else {
             globalSession.setStatus(GlobalStatus.Committed);
+            ActaOutcomes.publish(globalSession, "COMMITTED");
             if (globalSession.isSaga()) {
                 globalSession.end();
             }
